@@ -1,0 +1,15 @@
+.venv/
+venv/
+chroma_db/
+uploads/
+__pycache__/
+*.pyc
+.env
+
+# Your own documents stay local; keep the folder in the repo.
+docs/*
+!docs/.gitkeep
+
+.DS_Store
+.idea/
+.vscode/

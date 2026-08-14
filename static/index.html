@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Education RAG</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-alt: #f9f9f9;
+    --panel: #f4f4f4;
+    --user-bubble: #f4f4f4;
+    --text: #0d0d0d;
+    --muted: #6e6e80;
+    --border: #e3e3e3;
+    --accent: #10a37f;
+    --accent-hover: #1a7f64;
+    --code-bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+    flex: 0 0 auto;
+  }
+  header .title { font-weight: 600; font-size: 15px; display:flex; align-items:center; gap:8px;}
+  header .logo {
+    width: 26px; height: 26px; border-radius: 6px; background: var(--accent);
+    display:flex; align-items:center; justify-content:center; font-size:15px;
+  }
+  header .status { font-size: 12px; color: var(--muted); text-align:right; line-height:1.4;}
+  header .status b { color: var(--text); font-weight:600; }
+  header .right { display:flex; align-items:center; gap:12px; }
+  .new-chat-btn {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 8px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .new-chat-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Chat area */
+  .chat {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    scroll-behavior: smooth;
+  }
+  .chat-inner { max-width: 780px; margin: 0 auto; padding: 24px 16px 40px; }
+
+  .msg { display: flex; gap: 14px; padding: 14px 0; }
+  .msg .avatar {
+    flex: 0 0 30px; width: 30px; height: 30px; border-radius: 6px;
+    display:flex; align-items:center; justify-content:center; font-size: 14px; font-weight:600;
+  }
+  .msg.user .avatar { background: #5436da; }
+  .msg.assistant .avatar { background: var(--accent); }
+  .msg .body { flex: 1 1 auto; min-width: 0; padding-top: 3px; }
+  .msg .body .content { line-height: 1.65; font-size: 15px; word-wrap: break-word; }
+
+  /* Markdown styling */
+  .content p { margin: 0 0 12px; }
+  .content h1,.content h2,.content h3 { margin: 18px 0 8px; line-height:1.3; }
+  .content h1 { font-size: 1.4em; } .content h2 { font-size: 1.25em; } .content h3 { font-size: 1.1em; }
+  .content ul, .content ol { margin: 0 0 12px; padding-left: 22px; }
+  .content li { margin: 4px 0; }
+  .content a { color: #0969da; }
+  .content code {
+    background: rgba(0,0,0,.06); padding: 2px 5px; border-radius: 4px;
+    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.88em;
+  }
+  .content pre {
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; overflow-x: auto; margin: 0 0 12px;
+  }
+  .content pre code { background: none; padding: 0; font-size: 0.85em; line-height:1.5; }
+  .content blockquote {
+    border-left: 3px solid var(--accent); margin: 0 0 12px; padding: 4px 0 4px 14px; color: var(--muted);
+  }
+  .content table { border-collapse: collapse; margin-bottom: 12px; }
+  .content th, .content td { border: 1px solid var(--border); padding: 6px 10px; }
+
+  /* cursor blink while streaming */
+  .cursor::after {
+    content: "▋"; color: var(--accent); animation: blink 1s steps(2, start) infinite; margin-left:1px;
+  }
+  @keyframes blink { to { visibility: hidden; } }
+
+  /* Sources */
+  .sources-block { margin-top: 12px; }
+  .sources { display: flex; flex-wrap: wrap; gap: 6px; align-items:center; }
+  .sources .label { font-size: 12px; color: var(--muted); margin-right: 2px; }
+  .chip {
+    font-size: 12px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 20px; padding: 3px 10px; color: var(--text); white-space: nowrap;
+  }
+  .chip b { color: var(--accent); font-weight: 600; }
+
+  /* Query-rewrite note */
+  .rewrite-note {
+    font-size: 12px; color: var(--muted); margin-bottom: 10px;
+    background: var(--bg-alt); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px;
+  }
+  .rewrite-note b { color: var(--text); font-weight: 600; }
+
+  /* Retrieval trace */
+  .trace { margin-top: 10px; font-size: 12px; }
+  .trace summary { cursor: pointer; color: var(--muted); user-select: none; list-style: none; }
+  .trace summary::-webkit-details-marker { display: none; }
+  .trace summary::before { content: "▸ "; }
+  .trace[open] summary::before { content: "▾ "; }
+  .trace summary:hover { color: var(--text); }
+  .trace-scroll { overflow-x: auto; margin-top: 8px; }
+  .trace table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  .trace th, .trace td { border: 1px solid var(--border); padding: 4px 8px; text-align: right; white-space: nowrap; }
+  .trace th { color: var(--muted); font-weight: 600; background: var(--bg-alt); }
+  .trace td.src { text-align: left; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  .trace td.src .sec { color: var(--muted); }
+  .trace .legend { color: var(--muted); margin-top: 6px; font-size: 11px; }
+
+  /* Empty state */
+  .empty { text-align: center; color: var(--muted); margin-top: 12vh; }
+  .empty h2 { color: var(--text); font-weight: 600; margin-bottom: 6px; }
+  .suggestions { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top: 22px; }
+  .suggestion {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; font-size: 13px; cursor: pointer; max-width: 240px; text-align:left; color: var(--text);
+  }
+  .suggestion:hover { border-color: var(--accent); }
+
+  /* Composer */
+  .composer-wrap { flex: 0 0 auto; padding: 0 16px 18px; background: var(--bg); }
+  .composer {
+    max-width: 780px; margin: 0 auto; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 24px; padding: 8px 8px 8px 16px;
+    display: flex; align-items: flex-end; gap: 8px;
+  }
+  .composer textarea {
+    flex: 1 1 auto; resize: none; border: none; outline: none; background: transparent;
+    color: var(--text); font-size: 15px; line-height: 1.5; max-height: 180px; padding: 8px 0;
+    font-family: inherit;
+  }
+  .composer textarea::placeholder { color: var(--muted); }
+  .icon-btn {
+    flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer;
+    display:flex; align-items:center; justify-content:center; font-size: 17px;
+  }
+  .upload-btn { background: transparent; color: var(--muted); }
+  .upload-btn:hover { color: var(--text); }
+  .send-btn { background: var(--accent); color: #fff; }
+  .send-btn:disabled { background: #c5c5d2; cursor: not-allowed; }
+  .hint { max-width: 780px; margin: 8px auto 0; text-align: center; font-size: 11px; color: var(--muted); }
+  #toast {
+    position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0;
+    transition: opacity .25s; pointer-events: none; z-index: 10;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title"><span class="logo">🎓</span> Education RAG</div>
+    <div class="right">
+      <button class="new-chat-btn" id="newChatBtn" title="Clear this conversation">＋ New chat</button>
+      <div class="status" id="status">connecting…</div>
+    </div>
+  </header>
+
+  <main class="chat" id="chat">
+    <div class="chat-inner" id="chatInner">
+      <div class="empty" id="empty">
+        <h2>Ask about your study material</h2>
+        <div>Answers are grounded in your indexed biology and history documents.</div>
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="composer-wrap">
+    <div class="composer">
+      <input type="file" id="file" accept=".pdf,.md" hidden />
+      <button class="icon-btn upload-btn" id="uploadBtn" title="Upload a .pdf or .md file">＋</button>
+      <textarea id="input" rows="1" placeholder="Ask about biology, history…"></textarea>
+      <button class="icon-btn send-btn" id="sendBtn" title="Send">➤</button>
+    </div>
+    <div class="hint">Grounded answers from your vector DB · press Enter to send, Shift+Enter for newline</div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+"use strict";
+
+const chat = document.getElementById("chat");
+const chatInner = document.getElementById("chatInner");
+const emptyEl = document.getElementById("empty");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("sendBtn");
+const uploadBtn = document.getElementById("uploadBtn");
+const fileInput = document.getElementById("file");
+const statusEl = document.getElementById("status");
+const toast = document.getElementById("toast");
+
+let history = [];      // [{role, content}]
+let busy = false;
+
+// ── Minimal, safe markdown renderer ─────────────────────────────────────────
+function escapeHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function renderInline(s) {
+  // inline code first so its contents aren't further formatted
+  s = s.replace(/`([^`]+)`/g, (_, c) => `<code>${escapeHtml(c)}</code>`);
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return s;
+}
+function renderMarkdown(text) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  let html = "", i = 0;
+  let listType = null;
+  const closeList = () => { if (listType) { html += `</${listType}>`; listType = null; } };
+
+  while (i < lines.length) {
+    let line = lines[i];
+
+    // fenced code block
+    const fence = line.match(/^```(\w*)/);
+    if (fence) {
+      closeList();
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith("```")) { buf.push(lines[i]); i++; }
+      i++; // skip closing fence
+      html += `<pre><code>${escapeHtml(buf.join("\n"))}</code></pre>`;
+      continue;
+    }
+    // headings
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { closeList(); const n = h[1].length; html += `<h${n}>${renderInline(escapeHtml(h[2]))}</h${n}>`; i++; continue; }
+    // blockquote
+    if (/^>\s?/.test(line)) { closeList(); html += `<blockquote>${renderInline(escapeHtml(line.replace(/^>\s?/, "")))}</blockquote>`; i++; continue; }
+    // unordered list
+    if (/^\s*[-*+]\s+/.test(line)) {
+      if (listType !== "ul") { closeList(); html += "<ul>"; listType = "ul"; }
+      html += `<li>${renderInline(escapeHtml(line.replace(/^\s*[-*+]\s+/, "")))}</li>`; i++; continue;
+    }
+    // ordered list
+    if (/^\s*\d+\.\s+/.test(line)) {
+      if (listType !== "ol") { closeList(); html += "<ol>"; listType = "ol"; }
+      html += `<li>${renderInline(escapeHtml(line.replace(/^\s*\d+\.\s+/, "")))}</li>`; i++; continue;
+    }
+    // blank line
+    if (line.trim() === "") { closeList(); i++; continue; }
+    // paragraph (gather consecutive non-blank, non-special lines)
+    closeList();
+    const para = [line];
+    i++;
+    while (i < lines.length && lines[i].trim() !== "" &&
+           !/^(```|#{1,6}\s|>\s?|\s*[-*+]\s+|\s*\d+\.\s+)/.test(lines[i])) {
+      para.push(lines[i]); i++;
+    }
+    html += `<p>${renderInline(escapeHtml(para.join(" ")))}</p>`;
+  }
+  closeList();
+  return html;
+}
+
+// ── Message rendering ───────────────────────────────────────────────────────
+function addMessage(role, initialText) {
+  // query live — the empty block is re-created by "New chat"
+  document.getElementById("empty")?.remove();
+  const msg = document.createElement("div");
+  msg.className = "msg " + role;
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  avatar.textContent = role === "user" ? "🧑" : "🤖";
+  const body = document.createElement("div");
+  body.className = "body";
+  const content = document.createElement("div");
+  content.className = "content";
+  if (role === "user") content.textContent = initialText || "";
+  else content.innerHTML = renderMarkdown(initialText || "");
+  body.appendChild(content);
+  msg.appendChild(avatar);
+  msg.appendChild(body);
+  chatInner.appendChild(msg);
+  scrollToBottom();
+  return { msg, body, content };
+}
+
+function scrollToBottom() { chat.scrollTop = chat.scrollHeight; }
+
+function showToast(text) {
+  toast.textContent = text;
+  toast.classList.add("show");
+  setTimeout(() => toast.classList.remove("show"), 2600);
+}
+
+// Build the sources chips + collapsible retrieval-trace table
+function buildSources(sources) {
+  const fmt = (v, d = 3) =>
+    (v === undefined || v === null) ? "–" : (typeof v === "number" ? v.toFixed(d) : v);
+
+  const block = document.createElement("div");
+  block.className = "sources-block";
+
+  // chips row
+  const chips = document.createElement("div");
+  chips.className = "sources";
+  chips.innerHTML = '<span class="label">Sources:</span>';
+  sources.forEach(s => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    let label = s.file_name || "unknown";
+    if (s.page) label += ` · p.${s.page}`;
+    chip.innerHTML = `${escapeHtml(label)} <b>${(s.score * 100).toFixed(0)}%</b>`;
+    if (s.section) chip.title = "Section: " + s.section;
+    chips.appendChild(chip);
+  });
+  block.appendChild(chips);
+
+  // collapsible retrieval trace
+  const rows = sources.map((s, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td class="src">${escapeHtml(s.file_name || "")}${s.section ? ` <span class="sec">› ${escapeHtml(s.section)}</span>` : ""}</td>
+      <td>${fmt(s.vector_score)}</td>
+      <td>${fmt(s.bm25_score, 2)}</td>
+      <td>${fmt(s.rrf_score, 5)}</td>
+      <td title="logit ${fmt(s.rerank_score, 2)}"><b>${fmt(s.score)}</b></td>
+    </tr>`).join("");
+
+  const details = document.createElement("details");
+  details.className = "trace";
+  details.innerHTML =
+    `<summary>Retrieval trace — hybrid → RRF → rerank (${sources.length} chunks)</summary>
+     <div class="trace-scroll"><table>
+       <thead><tr><th>#</th><th>Source</th><th>Vector</th><th>BM25</th><th>RRF</th><th>Rerank</th></tr></thead>
+       <tbody>${rows}</tbody>
+     </table></div>
+     <div class="legend">Vector = dense cosine sim · BM25 = keyword score · RRF = fusion score · Rerank = cross-encoder (0–1, hover for logit). “–” = not returned by that retriever.</div>`;
+  block.appendChild(details);
+
+  return block;
+}
+
+// ── Chat streaming ──────────────────────────────────────────────────────────
+async function send(text) {
+  if (busy) return;
+  text = (text || input.value).trim();
+  if (!text) return;
+  busy = true; sendBtn.disabled = true;
+
+  addMessage("user", text);
+  history.push({ role: "user", content: text });
+  input.value = ""; autoGrow();
+
+  const { content } = addMessage("assistant", "");
+  content.classList.add("cursor");
+  let answer = "";
+  let sourcesEl = null;
+
+  try {
+    const resp = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, history: history.slice(0, -1) }),
+    });
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        let evt;
+        try { evt = JSON.parse(line); } catch { continue; }
+
+        if (evt.type === "rewrite" && evt.rewritten) {
+          const note = document.createElement("div");
+          note.className = "rewrite-note";
+          note.innerHTML = `🔁 Rewrote your follow-up for search: <b>${escapeHtml(evt.rewritten)}</b>`;
+          content.parentElement.insertBefore(note, content);
+          scrollToBottom();
+        } else if (evt.type === "sources" && evt.sources && evt.sources.length) {
+          sourcesEl = buildSources(evt.sources);
+        } else if (evt.type === "token") {
+          answer += evt.content;
+          content.innerHTML = renderMarkdown(answer);
+          content.classList.add("cursor");
+          scrollToBottom();
+        } else if (evt.type === "done") {
+          // finalize below
+        }
+      }
+    }
+  } catch (err) {
+    answer += `\n\n> ⚠️ Error: ${err.message}`;
+    content.innerHTML = renderMarkdown(answer);
+  } finally {
+    content.classList.remove("cursor");
+    if (sourcesEl) content.parentElement.appendChild(sourcesEl);
+    history.push({ role: "assistant", content: answer });
+    busy = false; sendBtn.disabled = false;
+    input.focus();
+    scrollToBottom();
+  }
+}
+
+// ── Upload ──────────────────────────────────────────────────────────────────
+uploadBtn.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", async () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  showToast(`Uploading & indexing ${file.name}…`);
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const resp = await fetch("/api/upload", { method: "POST", body: fd });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || "upload failed");
+    showToast(`Indexed ${data.filename}: ${data.chunks} chunks (${data.total_chunks} total)`);
+    refreshStatus();
+  } catch (err) {
+    showToast("Upload failed: " + err.message);
+  }
+  fileInput.value = "";
+});
+
+// ── Status ──────────────────────────────────────────────────────────────────
+async function refreshStatus() {
+  try {
+    const r = await fetch("/api/status");
+    const s = await r.json();
+    const rr = s.rerank && s.rerank !== "off" ? " · rerank ✓" : "";
+    statusEl.innerHTML =
+      `<b>${s.chunks_indexed}</b> chunks · ${s.retrieval || "vector"}${rr}<br>` +
+      `${s.llm_backend}: <b>${s.llm_model}</b>`;
+  } catch {
+    statusEl.textContent = "offline";
+  }
+}
+
+// ── Suggestions ─────────────────────────────────────────────────────────────
+const SUGGESTIONS = [
+  "Why are mitochondria called the powerhouses of the cell?",
+  "What is photosynthesis?",
+  "Who founded the Mauryan Empire?",
+  "What was the Salt March?",
+];
+function mountSuggestions() {
+  const el = document.getElementById("suggestions");
+  if (!el) return;
+  el.innerHTML = "";
+  SUGGESTIONS.forEach(s => {
+    const chip = document.createElement("div");
+    chip.className = "suggestion";
+    chip.textContent = s;
+    chip.addEventListener("click", () => send(s));
+    el.appendChild(chip);
+  });
+}
+mountSuggestions();
+
+// ── New chat ────────────────────────────────────────────────────────────────
+// Clears the transcript AND the history array. History is sent to the query
+// rewriter, so leftover turns from a previous document set would otherwise
+// steer retrieval toward topics that are no longer indexed.
+const EMPTY_HTML = emptyEl ? emptyEl.outerHTML : "";
+function newChat() {
+  if (busy) return;
+  history = [];
+  chatInner.innerHTML = EMPTY_HTML;
+  mountSuggestions();
+  input.value = "";
+  autoGrow();
+  showToast("New chat started");
+}
+document.getElementById("newChatBtn").addEventListener("click", newChat);
+
+// ── Composer behavior ───────────────────────────────────────────────────────
+function autoGrow() {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 180) + "px";
+}
+input.addEventListener("input", autoGrow);
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+sendBtn.addEventListener("click", () => send());
+
+refreshStatus();
+input.focus();
+</script>
+</body>
+</html>
