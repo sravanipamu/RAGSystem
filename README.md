@@ -22,6 +22,18 @@ database never leave your PC. The language model runs locally through
 
 ---
 
+## Screenshots
+
+<img src="assets/screenshots/home.png" width="900" alt="Start screen with suggested questions; the header shows indexed chunk count, the active retrieval pipeline, and the local model in use">
+
+*The header tells you exactly what's running: chunks indexed, hybrid (vector+BM25) + RRF with reranking, and the active model.*
+
+<img src="assets/screenshots/answer-with-sources.png" width="900" alt="An answer about photosynthesis with inline source citations and scored source chips underneath">
+
+*Answers stream in with inline citations, and every source chip shows the file, page, and relevance score — so you can check where each claim came from.*
+
+---
+
 ## Requirements
 
 | | |
