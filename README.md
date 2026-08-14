@@ -17,8 +17,8 @@ database never leave your PC. The language model runs locally through
 - Hybrid retrieval: vector search **+** BM25 keyword search, fused with RRF
 - Cross-encoder reranking (ONNX, CPU-only — no PyTorch needed)
 - Follow-up questions work: the LLM rewrites them into standalone queries
-- Web UI with streaming answers, source chips, drag-and-drop upload, and a
-  retrieval-trace table showing why each chunk was picked
+- Web UI with streaming answers, source chips, one-click `.pdf`/`.md` upload,
+  and a retrieval-trace table showing why each chunk was picked
 
 ---
 
